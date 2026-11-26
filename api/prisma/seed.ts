@@ -1,6 +1,6 @@
 // api/prisma/seed.ts
-import pkg from '@prisma/client';
-const { PrismaClient, Role } = pkg;
+import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
 
@@ -66,16 +66,30 @@ async function main() {
     });
   }
 
-  // Sample users (one per Role) and reviews for the stretch relation
+  // Sample users (one per Role). Passwords are hashed with bcrypt, never stored in plain text.
+  // DEV ONLY credentials: librarian@example.com / Librarian123!  and  patron@example.com / Patron123!
+  const librarianHash = await bcrypt.hash('Librarian123!', 10);
+  const patronHash = await bcrypt.hash('Patron123!', 10);
+
   const librarian = await prisma.user.upsert({
     where: { email: 'librarian@example.com' },
-    update: {},
-    create: { email: 'librarian@example.com', name: 'Lena Librarian', role: Role.LIBRARIAN },
+    update: { passwordHash: librarianHash },
+    create: {
+      email: 'librarian@example.com',
+      name: 'Lena Librarian',
+      passwordHash: librarianHash,
+      role: Role.LIBRARIAN,
+    },
   });
   const patron = await prisma.user.upsert({
     where: { email: 'patron@example.com' },
-    update: {},
-    create: { email: 'patron@example.com', name: 'Pat Patron', role: Role.PATRON },
+    update: { passwordHash: patronHash },
+    create: {
+      email: 'patron@example.com',
+      name: 'Pat Patron',
+      passwordHash: patronHash,
+      role: Role.PATRON,
+    },
   });
 
   const dune = await prisma.book.findUniqueOrThrow({ where: { isbn: '9780441013593' } });

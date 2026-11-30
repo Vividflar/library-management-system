@@ -13,6 +13,16 @@ npx prisma db seed
 npm run start:dev             # API runs on http://localhost:3000
 ```
 
+### Frontend
+
+```bash
+cd client
+npm install
+npm run dev                   # opens on http://localhost:5173
+```
+
+`client/.env` holds `VITE_API_URL=http://localhost:3000`. Restart the dev server after changing it. In production, only this URL changes.
+
 Generate a strong `JWT_SECRET` with:
 
 ```bash
@@ -44,6 +54,24 @@ Import `docs/postman_collection.json` into Postman to try every endpoint.
 Send the token on protected routes as `Authorization: Bearer <access_token>`.
 
 `GET /books` returns `{ data, meta: { total, page, limit, totalPages } }`. `page` defaults to 1, `limit` defaults to 10 and is capped at 100.
+
+## Frontend
+
+A React (Vite) app in `client/` that lets patrons browse and search the catalogue. It uses Tailwind CSS for styling, axios for requests and react-router-dom for routing.
+
+| URL | Page |
+|---|---|
+| `/` | `HomePage`: search bar, genre filter, sort control and a paginated grid of books |
+| `/books/:id` | `BookDetail`: full information for one book |
+
+**How the components fit together**
+
+- `HomePage` holds the shared filter state (search text, genre, sort, page). `SearchBar`, `GenreFilter` and `SortSelect` report changes up through callback props, and `BookGrid` receives the current values as props and fetches with them. The children never talk to each other, which is "lifting state up".
+- `SearchBar` debounces input: each keystroke schedules a 400ms timer, and the effect's cleanup cancels the previous one, so only a pause in typing triggers a request.
+- `BookGrid` refetches whenever a filter, the sort or the page changes. It aborts the previous request first, so a slow old response can never overwrite newer results.
+- Every request handles loading (skeleton cards), error (message plus a retry button) and empty (message plus a "clear filters" button) states.
+- The API returns `{ data, meta }`, so the grid reads `res.data.data` for the books and `res.data.meta` for the paging information.
+- Changing the search, genre or sort sends the user back to page 1.
 
 ## Schema Decisions
 

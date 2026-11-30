@@ -23,15 +23,16 @@ import { Roles } from '../auth/roles.decorator.js';
 export class BooksController {
   constructor(private booksService: BooksService) {}
 
-  // GET /books?genreId=2&search=dune&page=1&limit=10
+  // GET /books?genreId=2&search=dune&sortBy=author&page=1&limit=10
   @Get()
   findAll(
     @Query('genreId', new ParseIntPipe({ optional: true })) genreId?: number,
     @Query('search') search?: string,
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit?: number,
+    @Query('sortBy') sortBy?: string,
   ) {
-    return this.booksService.findAll(genreId, search, page, limit);
+    return this.booksService.findAll(genreId, search, page, limit, sortBy);
   }
 
   @Get(':id')

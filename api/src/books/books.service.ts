@@ -13,7 +13,13 @@ import { UpdateBookDto } from './dto/update-book.dto.js';
 export class BooksService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(genreId?: number, search?: string, page = 1, limit = 10) {
+  async findAll(
+    genreId?: number,
+    search?: string,
+    page = 1,
+    limit = 10,
+    sortBy?: string,
+  ) {
     // Keep paging values sane: page >= 1, 1 <= limit <= 100
     const currentPage = Math.max(page, 1);
     const take = Math.min(Math.max(limit, 1), 100);
@@ -30,11 +36,17 @@ export class BooksService {
       ];
     }
 
+    // Only sort by columns we allow; anything else falls back to title
+    const orderBy: Prisma.BookOrderByWithRelationInput[] =
+      sortBy === 'author'
+        ? [{ author: 'asc' }, { title: 'asc' }]
+        : [{ title: 'asc' }];
+
     const [data, total] = await this.prisma.$transaction([
       this.prisma.book.findMany({
         where,
         include: { genre: true },
-        orderBy: { title: 'asc' },
+        orderBy,
         skip: (currentPage - 1) * take,
         take,
       }),

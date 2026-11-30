@@ -15,7 +15,7 @@ let BooksService = class BooksService {
     constructor(prisma) {
         this.prisma = prisma;
     }
-    async findAll(genreId, search, page = 1, limit = 10) {
+    async findAll(genreId, search, page = 1, limit = 10, sortBy) {
         const currentPage = Math.max(page, 1);
         const take = Math.min(Math.max(limit, 1), 100);
         const where = {};
@@ -28,11 +28,14 @@ let BooksService = class BooksService {
                 { author: { contains: search.trim(), mode: 'insensitive' } },
             ];
         }
+        const orderBy = sortBy === 'author'
+            ? [{ author: 'asc' }, { title: 'asc' }]
+            : [{ title: 'asc' }];
         const [data, total] = await this.prisma.$transaction([
             this.prisma.book.findMany({
                 where,
                 include: { genre: true },
-                orderBy: { title: 'asc' },
+                orderBy,
                 skip: (currentPage - 1) * take,
                 take,
             }),

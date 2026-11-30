@@ -4,7 +4,7 @@ import { UpdateBookDto } from './dto/update-book.dto.js';
 export declare class BooksController {
     private booksService;
     constructor(booksService: BooksService);
-    findAll(genreId?: number, search?: string, page?: number, limit?: number): Promise<{
+    findAll(genreId?: number, search?: string, page?: number, limit?: number, sortBy?: string): Promise<{
         data: ({
             genre: {
                 name: string;

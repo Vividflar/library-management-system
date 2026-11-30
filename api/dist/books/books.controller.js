@@ -23,8 +23,8 @@ let BooksController = class BooksController {
     constructor(booksService) {
         this.booksService = booksService;
     }
-    findAll(genreId, search, page, limit) {
-        return this.booksService.findAll(genreId, search, page, limit);
+    findAll(genreId, search, page, limit, sortBy) {
+        return this.booksService.findAll(genreId, search, page, limit, sortBy);
     }
     findOne(id) {
         return this.booksService.findOne(id);
@@ -45,8 +45,9 @@ __decorate([
     __param(1, Query('search')),
     __param(2, Query('page', new DefaultValuePipe(1), ParseIntPipe)),
     __param(3, Query('limit', new DefaultValuePipe(10), ParseIntPipe)),
+    __param(4, Query('sortBy')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, String, Number, Number]),
+    __metadata("design:paramtypes", [Number, String, Number, Number, String]),
     __metadata("design:returntype", void 0)
 ], BooksController.prototype, "findAll", null);
 __decorate([

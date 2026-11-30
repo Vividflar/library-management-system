@@ -4,7 +4,7 @@ import { UpdateBookDto } from './dto/update-book.dto.js';
 export declare class BooksService {
     private prisma;
     constructor(prisma: PrismaService);
-    findAll(genreId?: number, search?: string, page?: number, limit?: number): Promise<{
+    findAll(genreId?: number, search?: string, page?: number, limit?: number, sortBy?: string): Promise<{
         data: ({
             genre: {
                 name: string;

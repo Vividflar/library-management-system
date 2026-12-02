@@ -4,6 +4,8 @@ A NestJS + Prisma + PostgreSQL backend for a library's book catalog, with JWT au
 
 ## Setup
 
+### Backend
+
 ```bash
 cd api
 npm install
@@ -62,7 +64,10 @@ A React (Vite) app in `client/` that lets patrons browse and search the catalogu
 | URL | Page |
 |---|---|
 | `/` | `HomePage`: search bar, genre filter, sort control and a paginated grid of books |
-| `/books/:id` | `BookDetail`: full information for one book |
+| `/books/:id` | `BookDetail`: full information for one book, with an add-to-reading-list button |
+| `/reading-list` | `ReadingListPage`: the saved books, with remove and clear actions |
+| `/login`, `/register` | `LoginPage`, `RegisterPage`: controlled forms wired to `POST /auth/login` and `POST /auth/register` |
+| `/booking` | `SpaceBookingPage`: study space booking form. **Protected**: logged-out visitors are sent to `/login` |
 
 **How the components fit together**
 
@@ -72,6 +77,25 @@ A React (Vite) app in `client/` that lets patrons browse and search the catalogu
 - Every request handles loading (skeleton cards), error (message plus a retry button) and empty (message plus a "clear filters" button) states.
 - The API returns `{ data, meta }`, so the grid reads `res.data.data` for the books and `res.data.meta` for the paging information.
 - Changing the search, genre or sort sends the user back to page 1.
+
+## State Management
+
+Two React contexts hold the app's shared state. `AuthProvider` wraps `ReadingListProvider`, which wraps the routes in `App.jsx`, so any component can read either one without props being passed down.
+
+**Authentication (`AuthContext`)**
+- The login and register pages post to the API. On success they hand the returned JWT to `signIn()`, which saves it in `localStorage`, loads the user's profile from `GET /users/profile`, and shares both through context.
+- The token and profile survive a page refresh. On startup the stored token is checked against the API, and an expired one is discarded.
+- `ProtectedRoute` redirects to `/login` when there is no token, remembers where the visitor was going, and sends them back after login. This only improves the experience: the API's `JwtAuthGuard` is what actually protects the data.
+
+**Reading list (`ReadingListContext`)**
+- A reducer (`useReducer`) handles three actions: `ADD_BOOK` (ignores duplicates), `REMOVE_BOOK` and `CLEAR_LIST`.
+- Every change is saved to `localStorage` and restored on load. Corrupted storage falls back to an empty list.
+- Each account has its own list (`readingList:user:<id>`), and logged-out visitors use a guest list (`readingList:guest`).
+- **Guest merge:** when a visitor logs in, books on their guest list are merged into their account's list (no duplicates) and the guest copy is removed.
+- These lists live in the browser, so they are not shared between devices. Saving them on the server would need a new table and endpoints.
+
+**Space booking**
+- The form is a controlled component (one state object, one shared `handleChange`) with a dropdown plus date and time inputs. It checks the date and that the end time is after the start time. The spaces are a hardcoded list for now, and the form does not send anything to the API yet.
 
 ## Schema Decisions
 

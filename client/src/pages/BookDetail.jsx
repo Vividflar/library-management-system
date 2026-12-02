@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import axios from 'axios'
 import BookCover from '../components/BookCover.jsx'
 import AvailabilityBadge from '../components/AvailabilityBadge.jsx'
+import ReadingListButton from '../components/ReadingListButton.jsx'
 
 function BackLink() {
   return (
@@ -120,6 +121,10 @@ export default function BookDetail() {
                 available={book.availableCopies}
                 total={book.totalCopies}
               />
+            </div>
+
+            <div className="mt-6">
+              <ReadingListButton book={book} />
             </div>
 
             <dl className="mt-8 grid max-w-md grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">

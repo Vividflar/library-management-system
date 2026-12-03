@@ -13,15 +13,32 @@ enum Role {
   LIBRARIAN
 }
 
+// Lifecycle of a borrow request. Postgres rejects any value not listed here.
+enum BorrowStatus {
+  REQUESTED
+  APPROVED
+  BORROWED
+  RETURNED
+  OVERDUE
+  CANCELLED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
 model User {
-  id        Int      @id @default(autoincrement())
-  email     String   @unique
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
   name         String
   passwordHash String
   role         Role     @default(PATRON)
-  createdAt DateTime @default(now())
+  createdAt    DateTime @default(now())
 
-  reviews Review[]
+  reviews        Review[]
+  borrowRequests BorrowRequest[]
+  bookings       Booking[]
 }
 
 model Genre {
@@ -32,17 +49,18 @@ model Genre {
 }
 
 model Book {
-  id              Int    @id @default(autoincrement())
+  id              Int     @id @default(autoincrement())
   title           String
   author          String
-  isbn            String @unique
+  isbn            String  @unique
   coverImage      String?
-  totalCopies     Int    @default(1)
-  availableCopies Int    @default(1)
+  totalCopies     Int     @default(1)
+  availableCopies Int     @default(1)
   genreId         Int
-  genre           Genre  @relation(fields: [genreId], references: [id])
+  genre           Genre   @relation(fields: [genreId], references: [id])
 
-  reviews Review[]
+  reviews        Review[]
+  borrowRequests BorrowRequest[]
 
   @@index([genreId])
 }
@@ -61,4 +79,53 @@ model Review {
 
   @@unique([bookId, userId])
   @@index([bookId])
+}
+
+// A patron's request to borrow one book. bookTitle and bookAuthor are copied
+// from the Book when the request is made (a snapshot), so this historical
+// record doesn't change if the catalogue entry is edited later.
+model BorrowRequest {
+  id          Int          @id @default(autoincrement())
+  userId      Int
+  user        User         @relation(fields: [userId], references: [id])
+  bookId      Int
+  book        Book         @relation(fields: [bookId], references: [id])
+  bookTitle   String
+  bookAuthor  String
+  status      BorrowStatus @default(REQUESTED)
+  requestDate DateTime     @default(now())
+  dueDate     DateTime?
+  returnDate  DateTime?
+  fineAmount  Float        @default(0)
+
+  @@index([userId])
+  @@index([bookId])
+  @@index([status])
+}
+
+// A physical study room that can be booked.
+model Space {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  capacity Int
+  bookings Booking[]
+}
+
+// One reservation of a space for a date and time window.
+// date is a calendar date; startTime and endTime are 24-hour "HH:MM" strings,
+// which compare correctly as plain text ("09:30" < "14:00").
+model Booking {
+  id        Int           @id @default(autoincrement())
+  spaceId   Int
+  space     Space         @relation(fields: [spaceId], references: [id])
+  userId    Int
+  user      User          @relation(fields: [userId], references: [id])
+  date      DateTime      @db.Date
+  startTime String        @db.VarChar(5)
+  endTime   String        @db.VarChar(5)
+  status    BookingStatus @default(CONFIRMED)
+  createdAt DateTime      @default(now())
+
+  @@index([spaceId, date])
+  @@index([userId])
 }

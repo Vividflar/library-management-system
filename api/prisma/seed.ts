@@ -105,7 +105,87 @@ async function main() {
     create: { bookId: hobbit.id, userId: librarian.id, rating: 4, comment: 'Great for new readers.' },
   });
 
-  console.log(`Seeded ${genres.length} genres, ${books.length} books, 2 users, 2 reviews.`);
+  // Study spaces (the booking form's dropdown reads these)
+  const spaces = [
+    { name: 'Room A', capacity: 4 },
+    { name: 'Room B', capacity: 6 },
+    { name: 'Quiet Study Pod', capacity: 1 },
+    { name: 'Group Study Room', capacity: 8 },
+  ];
+  for (const space of spaces) {
+    await prisma.space.upsert({ where: { name: space.name }, update: {}, create: space });
+  }
+
+  // Demo borrowing and booking data so the librarian dashboard isn't empty.
+  // Only created on an empty table, so re-running the seed doesn't duplicate it.
+  const DAY = 24 * 60 * 60 * 1000;
+  const daysFromNow = (days: number) => new Date(Date.now() + days * DAY);
+
+  if ((await prisma.borrowRequest.count()) === 0) {
+    const bookFor = (isbn: string) => prisma.book.findUniqueOrThrow({ where: { isbn } });
+    const [foundation, dune, neuromancer, hobbit] = await Promise.all([
+      bookFor('9780553293357'),
+      bookFor('9780441013593'),
+      bookFor('9780441569595'),
+      bookFor('9780547928227'),
+    ]);
+
+    const snapshot = (b: { id: number; title: string; author: string }) => ({
+      userId: patron.id,
+      bookId: b.id,
+      bookTitle: b.title,
+      bookAuthor: b.author,
+    });
+
+    // Returned 4 days late: 4 days x 10 = 40
+    await prisma.borrowRequest.create({
+      data: {
+        ...snapshot(foundation),
+        status: 'RETURNED',
+        requestDate: daysFromNow(-35),
+        dueDate: daysFromNow(-20),
+        returnDate: daysFromNow(-16),
+        fineAmount: 40,
+      },
+    });
+    // On loan and 3 days past due (one copy is off the shelf)
+    await prisma.borrowRequest.create({
+      data: {
+        ...snapshot(dune),
+        status: 'BORROWED',
+        requestDate: daysFromNow(-17),
+        dueDate: daysFromNow(-3),
+      },
+    });
+    await prisma.book.update({
+      where: { id: dune.id },
+      data: { availableCopies: { decrement: 1 } },
+    });
+    await prisma.borrowRequest.create({
+      data: { ...snapshot(neuromancer), status: 'REQUESTED' },
+    });
+    await prisma.borrowRequest.create({
+      data: { ...snapshot(hobbit), status: 'APPROVED', requestDate: daysFromNow(-1) },
+    });
+  }
+
+  if ((await prisma.booking.count()) === 0) {
+    const roomA = await prisma.space.findUniqueOrThrow({ where: { name: 'Room A' } });
+    const roomB = await prisma.space.findUniqueOrThrow({ where: { name: 'Room B' } });
+    const calendarDate = (days: number) => {
+      const d = daysFromNow(days);
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    };
+
+    await prisma.booking.create({
+      data: { spaceId: roomA.id, userId: patron.id, date: calendarDate(1), startTime: '10:00', endTime: '12:00' },
+    });
+    await prisma.booking.create({
+      data: { spaceId: roomB.id, userId: librarian.id, date: calendarDate(2), startTime: '14:00', endTime: '15:30' },
+    });
+  }
+
+  console.log(`Seeded ${genres.length} genres, ${books.length} books, 2 users, 2 reviews, 4 spaces.`);
 }
 
 main()

@@ -16,7 +16,10 @@ let RolesGuard = class RolesGuard {
         this.reflector = reflector;
     }
     canActivate(context) {
-        const required = this.reflector.get(ROLES_KEY, context.getHandler());
+        const required = this.reflector.getAllAndOverride(ROLES_KEY, [
+            context.getHandler(),
+            context.getClass(),
+        ]);
         if (!required)
             return true;
         const { user } = context.switchToHttp().getRequest();

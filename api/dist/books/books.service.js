@@ -98,7 +98,15 @@ let BooksService = class BooksService {
     }
     async remove(id) {
         await this.findOne(id);
-        return this.prisma.book.delete({ where: { id } });
+        try {
+            return await this.prisma.book.delete({ where: { id } });
+        }
+        catch (e) {
+            if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') {
+                throw new ConflictException('This book has borrow history and cannot be deleted');
+            }
+            throw e;
+        }
     }
     async assertGenreExists(genreId) {
         const genre = await this.prisma.genre.findUnique({ where: { id: genreId } });

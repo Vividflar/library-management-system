@@ -9,19 +9,19 @@ export declare class AdminController {
     listBorrowRequests(status?: BorrowStatus, page?: number, limit?: number): Promise<{
         data: ({
             user: {
-                name: string;
                 id: number;
                 email: string;
+                name: string;
             };
         } & {
             id: number;
-            bookId: number;
-            status: import("@prisma/client").$Enums.BorrowStatus;
-            dueDate: Date | null;
             userId: number;
+            bookId: number;
             bookTitle: string;
             bookAuthor: string;
+            status: import("@prisma/client").$Enums.BorrowStatus;
             requestDate: Date;
+            dueDate: Date | null;
             returnDate: Date | null;
             fineAmount: number;
         } & {
@@ -37,19 +37,19 @@ export declare class AdminController {
     }>;
     updateBorrowRequest(id: number, dto: UpdateBorrowRequestDto): Promise<{
         user: {
-            name: string;
             id: number;
             email: string;
+            name: string;
         };
     } & {
         id: number;
-        bookId: number;
-        status: import("@prisma/client").$Enums.BorrowStatus;
-        dueDate: Date | null;
         userId: number;
+        bookId: number;
         bookTitle: string;
         bookAuthor: string;
+        status: import("@prisma/client").$Enums.BorrowStatus;
         requestDate: Date;
+        dueDate: Date | null;
         returnDate: Date | null;
         fineAmount: number;
     } & {
@@ -59,20 +59,20 @@ export declare class AdminController {
     listBookings(status?: BookingStatus, spaceId?: number, date?: string, page?: number, limit?: number): Promise<{
         data: ({
             user: {
-                name: string;
                 id: number;
                 email: string;
+                name: string;
             };
             space: {
-                name: string;
                 id: number;
+                name: string;
                 capacity: number;
             };
         } & {
             id: number;
-            createdAt: Date;
-            status: import("@prisma/client").$Enums.BookingStatus;
             userId: number;
+            status: import("@prisma/client").$Enums.BookingStatus;
+            createdAt: Date;
             spaceId: number;
             date: Date;
             startTime: string;

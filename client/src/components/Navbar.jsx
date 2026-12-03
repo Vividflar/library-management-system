@@ -11,6 +11,7 @@ export default function Navbar() {
   const { readingList } = useReadingList()
   const { user, isAuthenticated, signOut } = useAuth()
   const count = readingList.length
+  const isLibrarian = user?.role === 'LIBRARIAN'
 
   return (
     <header className="border-b border-stone-200 bg-white">
@@ -52,6 +53,16 @@ export default function Navbar() {
           <NavLink to="/booking" className={linkClass}>
             Book a space
           </NavLink>
+          {isAuthenticated && (
+            <NavLink to="/my-activity" className={linkClass}>
+              My activity
+            </NavLink>
+          )}
+          {isLibrarian && (
+            <NavLink to="/admin" className={linkClass}>
+              Admin
+            </NavLink>
+          )}
 
           <span className="mx-2 hidden h-5 w-px bg-stone-300 sm:inline-block" aria-hidden="true" />
 

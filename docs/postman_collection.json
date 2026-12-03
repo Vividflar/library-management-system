@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Library Management System API",
-    "description": "Every endpoint built in Weeks 1-2. Run 'Auth > Login as librarian' first; it stores the JWT in the {{token}} collection variable, and every other request sends it as a Bearer token. Seeded dev accounts: librarian@example.com / Librarian123! and patron@example.com / Patron123!. To check authorization, log in as the patron and try any POST/PATCH/DELETE on /books or /genres: you should get 403.",
+    "description": "Every endpoint, Weeks 1-5. Run 'Auth > POST /auth/login (librarian)' or '(patron)' first: it stores the JWT in {{token}}, which every other request sends as a Bearer token. Seeded dev accounts: librarian@example.com / Librarian123! and patron@example.com / Patron123!. Suggested order for the borrowing flow: log in as the patron, create a borrow request; log in as the librarian, approve it, mark it borrowed with a past due date, then mark it returned and look at fineAmount. Librarian-only routes return 403 for the patron and 401 with no token.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -30,6 +30,26 @@
     {
       "key": "bookId",
       "value": "1"
+    },
+    {
+      "key": "spaceId",
+      "value": "1"
+    },
+    {
+      "key": "borrowRequestId",
+      "value": "1"
+    },
+    {
+      "key": "bookingId",
+      "value": "1"
+    },
+    {
+      "key": "bookingDate",
+      "value": ""
+    },
+    {
+      "key": "pastDueDate",
+      "value": ""
     }
   ],
   "item": [
@@ -67,8 +87,7 @@
             },
             "auth": {
               "type": "noauth"
-            },
-            "description": "Creates a PATRON account. Any 'role' sent in the body is stripped by the ValidationPipe."
+            }
           }
         },
         {
@@ -111,8 +130,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Login succeeds', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "pm.collectionVariables.set('token', json.access_token);"
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
                 ]
               }
             }
@@ -149,8 +167,7 @@
             },
             "auth": {
               "type": "noauth"
-            },
-            "description": "Use this token to confirm that librarian-only routes return 403."
+            }
           },
           "event": [
             {
@@ -159,8 +176,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Login succeeds', () => pm.response.to.have.status(200));",
-                  "const json = pm.response.json();",
-                  "pm.collectionVariables.set('token', json.access_token);"
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
                 ]
               }
             }
@@ -185,8 +201,7 @@
                 "users",
                 "profile"
               ]
-            },
-            "description": "Stretch task. Returns the profile of whoever owns the token."
+            }
           }
         }
       ]
@@ -229,7 +244,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('genreId', pm.response.json().id);"
                 ]
               }
@@ -320,8 +335,7 @@
                 "genres",
                 "{{genreId}}"
               ]
-            },
-            "description": "Returns 409 if the genre still has books."
+            }
           }
         }
       ]
@@ -359,12 +373,12 @@
           }
         },
         {
-          "name": "GET /books (genre + search + pagination)",
+          "name": "GET /books (genre + search + sort + pagination)",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/books?genreId={{genreId}}&search=dune&page=1&limit=5",
+              "raw": "{{baseUrl}}/books?genreId={{genreId}}&search=dune&sortBy=author&page=1&limit=5",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -379,6 +393,10 @@
                 {
                   "key": "search",
                   "value": "dune"
+                },
+                {
+                  "key": "sortBy",
+                  "value": "author"
                 },
                 {
                   "key": "page",
@@ -450,7 +468,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('bookId', pm.response.json().id);"
                 ]
               }
@@ -501,6 +519,446 @@
               "path": [
                 "books",
                 "{{bookId}}"
+              ]
+            },
+            "description": "Returns 409 if the book has borrow history."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Spaces",
+      "item": [
+        {
+          "name": "GET /spaces",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/spaces",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "spaces"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Borrow requests",
+      "item": [
+        {
+          "name": "POST /borrow-requests",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Log in as a patron first. Only bookId is accepted; the patron, status, dates and fine are set by the server. A second active request for the same book returns 409."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('borrowRequestId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /borrow-requests (my requests)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /borrow-requests/:id/cancel (patron)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "{{borrowRequestId}}",
+                "cancel"
+              ]
+            },
+            "description": "A patron withdraws their own REQUESTED or APPROVED request."
+          }
+        },
+        {
+          "name": "PATCH /borrow-requests/:id -> APPROVED (librarian)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "{{borrowRequestId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH /borrow-requests/:id -> BORROWED, due 5 days ago (librarian)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "{{borrowRequestId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"BORROWED\",\n  \"dueDate\": \"{{pastDueDate}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Sets a due date in the past on purpose so the next step shows a late fine. Leave dueDate out for the normal 14-day loan."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('pastDueDate', new Date(Date.now() + (-5) * 864e5).toISOString().slice(0, 10));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH /borrow-requests/:id -> OVERDUE (librarian)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "{{borrowRequestId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"OVERDUE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "PATCH /borrow-requests/:id -> RETURNED (librarian)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "borrow-requests",
+                "{{borrowRequestId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RETURNED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The server works out fineAmount from the stored due date and its own clock. Anything sent for fineAmount or returnDate is ignored."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "POST /bookings",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spaceId\": {{spaceId}},\n  \"date\": \"{{bookingDate}}\",\n  \"startTime\": \"10:00\",\n  \"endTime\": \"12:00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Send it twice (or with an overlapping time) to see the 409 conflict."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('bookingDate', new Date(Date.now() + (3) * 864e5).toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('bookingId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /bookings (my bookings)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /bookings/:id/cancel",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{bookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{bookingId}}",
+                "cancel"
+              ]
+            },
+            "description": "The owner or any librarian can cancel."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin (librarian only)",
+      "item": [
+        {
+          "name": "GET /admin/borrow-requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/borrow-requests?status=REQUESTED&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "borrow-requests"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "REQUESTED"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "PATCH /admin/borrow-requests/:id",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/borrow-requests/{{borrowRequestId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "borrow-requests",
+                "{{borrowRequestId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"APPROVED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "GET /admin/bookings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/bookings?status=CONFIRMED&spaceId={{spaceId}}&page=1&limit=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "CONFIRMED"
+                },
+                {
+                  "key": "spaceId",
+                  "value": "{{spaceId}}"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
               ]
             }
           }

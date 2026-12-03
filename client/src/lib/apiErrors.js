@@ -7,6 +7,7 @@ export function getErrorMessage(err, fallback = 'Something went wrong. Please tr
   const { status, data } = err.response
   if (status === 429) return 'Too many attempts. Please wait a minute and try again.'
   if (status === 401) return 'Incorrect email or password.'
+  if (status === 403) return "You don't have permission to do that."
   if (status === 409) return data?.message ?? 'That already exists.'
 
   // Nest's ValidationPipe returns an array of messages for 400 errors

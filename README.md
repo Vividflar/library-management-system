@@ -47,9 +47,20 @@ Import `docs/postman_collection.json` into Postman to try every endpoint.
 | POST | `/auth/register` | Public. Creates a PATRON account. |
 | POST | `/auth/login` | Public. Returns `{ access_token }`. Rate-limited to 5 attempts per minute. |
 | GET | `/users/profile` | Any logged-in user. |
+| GET | `/spaces` | Public. The bookable study spaces. |
+| POST | `/borrow-requests` | Logged-in user. Body: `{ bookId }`. Creates a REQUESTED borrow request. |
+| GET | `/borrow-requests` | Logged-in user. Their own requests. |
+| PATCH | `/borrow-requests/:id/cancel` | Logged-in user. Withdraw their own REQUESTED or APPROVED request. |
+| PATCH | `/borrow-requests/:id` | LIBRARIAN only. Body: `{ status, dueDate? }`. Moves a request along its lifecycle; the fine is calculated on return. |
+| POST | `/bookings` | Logged-in user. Body: `{ spaceId, date, startTime, endTime }`. Returns 409 if the space is already booked for an overlapping time. |
+| GET | `/bookings` | Logged-in user. Their own bookings. |
+| PATCH | `/bookings/:id/cancel` | The person who booked, or any librarian. |
+| GET | `/admin/borrow-requests?status=&page=&limit=` | LIBRARIAN only. Every request, with patron details. |
+| PATCH | `/admin/borrow-requests/:id` | LIBRARIAN only. Same operation as `PATCH /borrow-requests/:id`; the dashboard uses this one. |
+| GET | `/admin/bookings?status=&spaceId=&date=&page=&limit=` | LIBRARIAN only. Every booking, with patron and space details. |
 | GET | `/genres`, `/genres/:id` | Public |
 | POST, PATCH, DELETE | `/genres`, `/genres/:id` | LIBRARIAN only |
-| GET | `/books?genreId=&search=&page=&limit=` | Public. Filters by genre, searches title and author, paginates. |
+| GET | `/books?genreId=&search=&sortBy=&page=&limit=` | Public. Filters by genre, searches title and author, sorts by `title` (default) or `author`, paginates. |
 | GET | `/books/:id` | Public |
 | POST, PATCH, DELETE | `/books`, `/books/:id` | LIBRARIAN only |
 
@@ -67,7 +78,10 @@ A React (Vite) app in `client/` that lets patrons browse and search the catalogu
 | `/books/:id` | `BookDetail`: full information for one book, with an add-to-reading-list button |
 | `/reading-list` | `ReadingListPage`: the saved books, with remove and clear actions |
 | `/login`, `/register` | `LoginPage`, `RegisterPage`: controlled forms wired to `POST /auth/login` and `POST /auth/register` |
-| `/booking` | `SpaceBookingPage`: study space booking form. **Protected**: logged-out visitors are sent to `/login` |
+| `/booking` | `SpaceBookingPage`: books a study space through the API. **Protected**: logged-out visitors are sent to `/login` |
+| `/my-activity` | `MyActivityPage`: the user's own borrow requests and bookings, with cancel buttons. **Protected** |
+| `/admin/borrow-requests` | `AdminBorrowRequestsPage`: librarians approve requests, hand out books and record returns (and see fines). **Librarians only** |
+| `/admin/bookings` | `AdminBookingsPage`: librarians see and cancel every booking, filtered by space, date or status. **Librarians only** |
 
 **How the components fit together**
 
@@ -95,7 +109,26 @@ Two React contexts hold the app's shared state. `AuthProvider` wraps `ReadingLis
 - These lists live in the browser, so they are not shared between devices. Saving them on the server would need a new table and endpoints.
 
 **Space booking**
-- The form is a controlled component (one state object, one shared `handleChange`) with a dropdown plus date and time inputs. It checks the date and that the end time is after the start time. The spaces are a hardcoded list for now, and the form does not send anything to the API yet.
+- The form is a controlled component (one state object, one shared `handleChange`). The spaces in the dropdown come from `GET /spaces`, and a valid form is posted to `POST /bookings` with the user's token. The page checks the date and times first, and shows the server's message (for example "already booked") if the slot is taken.
+
+## Borrowing & Bookings
+
+**Borrow request lifecycle.** A request moves through `REQUESTED`, `APPROVED`, `BORROWED` and `RETURNED`. It can also be `CANCELLED` (before the book is handed over) or marked `OVERDUE` (while on loan). The server only allows the moves in this table, and `RETURNED` and `CANCELLED` are final:
+
+| From | Can become |
+|---|---|
+| REQUESTED | APPROVED, CANCELLED |
+| APPROVED | BORROWED, CANCELLED |
+| BORROWED | RETURNED, OVERDUE |
+| OVERDUE | RETURNED |
+
+**Stock.** Marking a request BORROWED takes one copy off `availableCopies` (and refuses if none are left); marking it RETURNED puts it back. The request update and the stock change happen in one database transaction, so either both are saved or neither is.
+
+**Fines are calculated on the server.** When a librarian marks a book RETURNED, the server works out `fineAmount` from the stored `dueDate` and its own clock using the pure function `calculateFine` in `fine-calculator.ts`: every started day late costs 10. Nothing a client sends can change it. The default loan is 14 days, and a librarian can set a different due date when marking a request BORROWED. `calculateFine` has unit tests in `fine-calculator.spec.ts` (run with `npm test` in `api/`).
+
+**Booking conflicts.** Two bookings overlap when the existing one starts before the new one ends **and** ends after the new one starts. `POST /bookings` runs that check with `prisma.booking.findFirst` and throws a `ConflictException` (HTTP 409) on a clash, and a booking that ends exactly when another begins is allowed. The check and the save run in one serializable transaction, so two people booking the same slot at the same moment can't both succeed.
+
+**Librarian routes.** The `/admin` controller uses the same `JwtAuthGuard` and `RolesGuard` as before with one `@Roles(Role.LIBRARIAN)` on the class. `RolesGuard` now reads `@Roles` from the class as well as from individual routes.
 
 ## Schema Decisions
 
@@ -114,6 +147,9 @@ In PostgreSQL, a relationship between two things is expressed with a foreign key
 - `Book.isbn` is `@unique` so the same title cannot be catalogued twice. `Genre.name` and `Genre.slug` are unique too.
 - `totalCopies` and `availableCopies` are separate fields so borrowing logic can later decrement availability without losing the real stock count. When a librarian changes `totalCopies`, `availableCopies` is adjusted by the same amount, and the API refuses to go below the number of copies currently on loan.
 - `Book.coverImage` is an optional string, since not every book has a cover.
+- `BorrowStatus` and `BookingStatus` are enums, so Postgres rejects a typo like `'Returned'` and TypeScript catches it before the code runs. `bookId` and `userId` on requests and bookings are real foreign keys, so a request can't point at a book that doesn't exist.
+- `BorrowRequest` copies `bookTitle` and `bookAuthor` from the book when the request is made (a snapshot), rather than only pointing at the `Book`. It is a historical record, and shouldn't change if the catalogue entry is edited later. Because requests point at books, a book with borrow history can't be deleted (the API answers 409).
+- `Booking.date` is a calendar date (`@db.Date`), while `startTime` and `endTime` are 24-hour `"HH:MM"` text. Zero-padded times sort correctly as text (`"09:30"` is before `"14:00"`), which is what the overlap check relies on.
 
 ### Stretch: `Review`
 
